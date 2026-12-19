@@ -1,18 +1,24 @@
 # Azure Resource Governance Dashboard
 
-A portal-native Azure project that uses Azure Resource Graph and Kusto Query Language (KQL) to turn live resource metadata into a reusable governance dashboard.
+I used Azure Resource Graph to check a web app and its App Service plan against an allowed-region list and a tagging convention. I pinned the query to a private Azure dashboard so I could repeat the audit without opening each resource.
 
-## What I built
-- A private Azure dashboard named **Identity Lab - Resource Governance**.
-- A live inventory, region and tag audit table.
-- Two reusable private Resource Graph queries.
-- A resource-count bar chart tested in Resource Graph Explorer. The chart is not a dashboard tile.
-- A sanitized dashboard JSON export and reusable KQL source files.
+![Azure dashboard showing two westus3 resources with allowed region matches and missing Purpose tags](region-tag-audit.jpg)
 
-## Architecture
-Azure resource metadata -> Azure Resource Graph -> scoped KQL queries -> private dashboard tables.
+On December 14, 2026, I rechecked the web app and its App Service plan. Both ran in an allowed region (`westus3`), and both were missing the resource-level `Purpose` tag.
 
-The project reads existing resource metadata. It does not deploy compute, change access permissions, enable paid monitoring, or modify security policies.
+## How the audit works
+
+```mermaid
+flowchart LR
+  A[Azure Resource Graph] --> B[Filter by subscription and resource group]
+  B --> C[Check region and Purpose tag]
+  B --> D[Count resources by type]
+  C --> E[Private dashboard table]
+  D --> F[Resource Graph Explorer bar chart]
+```
+
+- The [region and tag query](queries/region-and-tag-audit.kql) compares each location with the allowed list and checks whether `tags.Purpose` is empty. It returns a row per resource so I can see which check failed.
+- The [resource count query](queries/resource-counts.kql) groups the same inventory by resource type. I used the bar chart in Resource Graph Explorer to check the scope of the audit.
 
 ## Verified results
 Verified in the Azure portal on November 15, 2026:
@@ -26,48 +32,18 @@ Verified in the Azure portal on November 15, 2026:
 | Dashboard | Region and tag audit tile rendered live results |
 | Count visualization | Bar chart showed one resource of each type |
 
-The missing tag is an audit observation, not a claimed policy violation. A resource group's tags are not automatically inherited by child resources. This project's region comparison is a query-based check against a known list, not a complete Azure Policy compliance evaluation.
+The query checks tags on each resource. A missing `Purpose` value flags an item for review. The results describe the rules in these queries and do not establish Azure Policy compliance.
 
-## Query design
-1. **Region and tag audit**: `where` scopes the query; `extend` calculates RegionCheck and TagCheck; `project` selects the columns; `order by` makes output predictable.
-2. **Resource counts**: `summarize count()` groups inventory by resource type. Explorer displays the numeric results as a bar chart.
+## Reproduce the audit
 
-## Reproduce
-1. Use an Azure subscription where you have read access to the resources you intend to inspect.
-2. Open Resource Graph Explorer in the Azure portal.
-3. Replace YOUR_SUBSCRIPTION_ID in each KQL file with your authorized subscription ID; adjust the resource group.
-4. Update the allowed-region list to your actual requirements. Do not assume this example list applies to another subscription.
-5. Run each query. Save each as a Private query.
-6. Pin the audit results to a new Private dashboard.
-7. Run resource-counts.kql and choose Charts to inspect the bar chart.
-8. Alternatively, customize dashboard.template.json and use the portal dashboard Upload function. This sanitized export is a template; it is not an independently tested ARM deployment package. Preserve private visibility.
+1. Open Resource Graph Explorer in the Azure portal with read access to the resources you want to inspect.
+2. In both queries, replace `YOUR_SUBSCRIPTION_ID` and `rg-identity-lab` with your subscription ID and resource group. Adjust the allowed regions in the audit query.
+3. Run both queries and save them as private queries. Compare the total count with the number of audit rows.
+4. Pin the audit table to a private dashboard. In Explorer, select **Charts** for the count query and choose a bar chart.
 
-## Architecture at a glance
-
-```mermaid
-flowchart LR
-  A[Azure resource metadata] --> B[Azure Resource Graph]
-  B --> C[Scoped KQL queries]
-  C --> D[Private audit dashboard]
-  C --> E[Resource-count chart]
-```
-
-## Repository contents
-- queries/region-and-tag-audit.kql
-- queries/resource-counts.kql
-- dashboard.template.json
-- README.md
-
-## Skills demonstrated
-Azure Resource Graph, KQL filtering and aggregation, dynamic property extraction, resource inventory, tagging analysis, region governance,  private Azure dashboards, reusable configuration, and technical documentation.
-
-## Scope and cost
-Resource Graph is a free service. The checks use existing metadata and create no billable runtime resources. This is a resource-governance project, not Entra tenant administration or a completed authentication application.
+The [sanitized dashboard export](dashboard.template.json) contains its own copy of the audit query. Apply the same scope and region changes there before using the portal’s **Upload** option. I verified the pinned dashboard in the portal. Uploading the sanitized template remains untested.
 
 ## References
-- https://learn.microsoft.com/en-us/azure/governance/resource-graph/overview
-- https://learn.microsoft.com/en-us/azure/governance/resource-graph/first-query-portal
-- https://learn.microsoft.com/en-us/azure/governance/resource-graph/tutorials/create-share-query
-
-
-
+- [Azure Resource Graph overview](https://learn.microsoft.com/en-us/azure/governance/resource-graph/overview)
+- [Run a query in the Azure portal](https://learn.microsoft.com/en-us/azure/governance/resource-graph/first-query-portal)
+- [Create and share queries](https://learn.microsoft.com/en-us/azure/governance/resource-graph/tutorials/create-share-query)
